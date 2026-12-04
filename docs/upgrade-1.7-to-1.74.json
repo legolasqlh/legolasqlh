@@ -1,0 +1,398 @@
+{
+  "spec_id": "archer-upgrade-1.7-to-1.74",
+  "created_at": "2026-11-16",
+  "title": "1.7 → 1.74 升级内容清单（AI 可执行规格）",
+  "status": "DOCUMENTATION_ONLY",
+  "purpose": "把 1.7备份版升级到 V1.74 所需的全部变更，按批次、文件、API、数据迁移、UI、导出与验证项结构化列出；本文件只描述升级内容，不自动修改代码。",
+  "pair_with": "docs/upgrade-1.7-to-1.74.md",
+  "baseline": {
+    "dir": "archer-digram-v17-backup",
+    "label": "1.7备份版",
+    "version": "1.7.0",
+    "nature": "V1.7 功能集重建，非原始二进制逐字节复原",
+    "runtime_scripts": 9,
+    "artifacts": [
+      "archer-digram/dist/Archer-Diagram 1.7备份版.exe",
+      "archer-digram/dist/Archer-Diagram 1.7备份版 Setup.exe"
+    ]
+  },
+  "target": {
+    "dir": "archer-digram",
+    "label": "V1.74",
+    "version": "1.74.0",
+    "runtime_scripts": 14,
+    "artifacts": [
+      "archer-digram/dist/Archer-Diagram V1.74.exe",
+      "archer-digram/dist/Archer-Diagram V1.74 Setup.exe"
+    ],
+    "artifact_sha256_prefix": {
+      "portable": "16786991",
+      "setup": "b33b3a4a"
+    }
+  },
+  "source_of_truth": [
+    "archer-digram/CHANGELOG.md (V1.71-V1.74, lines 3-90)",
+    "archer-digram/README.md (lines 70-97)",
+    "static diff of baseline vs target source trees",
+    "rea-evidence/w44..w48 probes"
+  ],
+  "totals": {
+    "new_js_modules": 5,
+    "new_docs": 4,
+    "new_ipc_handlers": 9,
+    "added_css_lines_approx": 110,
+    "added_i18n_lines_approx": 109,
+    "data_migrations": 3,
+    "probes": 11
+  },
+  "batches": [
+    {
+      "id": "V1.71",
+      "from": "1.7.0",
+      "to": "1.71.0",
+      "date": "2026-11-15",
+      "title": "功耗溯源 / 框选总功耗 / 图纸叠底 / 本地设备库",
+      "depends_on": [],
+      "summary": "建立功耗数据与本地文件能力底座；新增主进程 IPC 与 localStorage 数据迁移。必须最先落地。",
+      "files_added": [
+        "js/power-data.js",
+        "js/asset.js",
+        "js/gearlib.js",
+        "docs/power-audit.md"
+      ],
+      "files_modified": [
+        "js/data.js",
+        "js/store.js",
+        "js/render.js",
+        "js/ui.js",
+        "js/export.js",
+        "js/i18n.js",
+        "index.html",
+        "css/app.css",
+        "main.js",
+        "preload.js",
+        "package.json",
+        "VERSION",
+        "README.md",
+        "CHANGELOG.md"
+      ],
+      "new_globals": ["RDPower", "RDAssets", "RDGearLib"],
+      "new_apis": [
+        "RDPower.lookup(name, maker)",
+        "RDPower.VERIFIED",
+        "RDAssets.pick / read / write",
+        "RDGearLib.normalize / importText / toTpl / saveRecord",
+        "RD.selectionPower()",
+        "RD.addBlankItem()",
+        "RD.addPortsBulk()",
+        "RD.addUnderlay / updateUnderlay / removeUnderlay / underlays",
+        "RD.move()"
+      ],
+      "ipc_handlers_added": [
+        "fs:pick-image",
+        "fs:pick-library",
+        "fs:choose-folder",
+        "fs:read-asset",
+        "fs:write-asset",
+        "fs:read-library",
+        "fs:write-library",
+        "fs:get-library-path",
+        "fs:set-library-path"
+      ],
+      "preload_bridge": "contextBridge.exposeInMainWorld('archerFS', {...}); contextIsolation 保持开启；浏览器/CDP 环境回退 localStorage + input[type=file]",
+      "schema_migrations": [
+        "plan.underlays = []，底图只存 assetId，不内嵌进 plan JSON",
+        "watts === null 表示未知但可编辑；旧计划 watts:0 迁移为 unknown",
+        "it.powerSource = {kind, url, note, model}，kind ∈ datasheet|user|unknown",
+        "bounds() 计入底图，保证 FitView / PNG / PDF viewBox 覆盖"
+      ],
+      "data_pipeline": "js/data.js 将 RDPower.lookup() 注入 10401 条库条目的 watts / powerSource",
+      "ui_changes": [
+        "右下角四按钮：框选 / 添加图 / 删除 / 添加器材；选项 ▾ 迁至顶栏",
+        "框选快捷键 M + HUD #selPower（已选台数 / 总功耗 / 未知台数），未知不计入求和",
+        "检查器新增功耗、来源、未知台数、价格，可手填功耗（kind=user）",
+        "顶栏 ＋ 设备 ▾ 为本地库入口，左栏 + 新建 打开自建器材面板",
+        "index.html 新增 underlayFile / libraryFile / newGearBtn / newGearMenu / bStats / bRental / bPurchase / bBulk* / selPower"
+      ],
+      "export_changes": "设备/集成清单 CSV 新增 watts_per_unit, watts_total, power_source + 价格/官网/接口统计列；清单预览新增 功耗/台、功耗来源 列",
+      "confirmed_decisions": [
+        "无官方依据一律标未知且可编辑，不编造数值、不做类别估算",
+        "手填值计入求和但界面/CSV 显式标注来源"
+      ],
+      "probes": ["rea-evidence/w44-v171.cjs (40)", "rea-evidence/w44-asar-v171.cjs (19)"],
+      "acceptance": [
+        "w44 全部通过，0 console error",
+        "旧计划（含 watts:0）打开后显示未知而不是 0 W",
+        "DXF 叠底不可点选，PNG/PDF 导出包含底图",
+        "asar 内存在三个新模块与 archerFS 桥"
+      ]
+    },
+    {
+      "id": "V1.72",
+      "from": "1.71.0",
+      "to": "1.72.0",
+      "date": "2026-11-15",
+      "title": "功耗可预估 / 可编辑清单 / 本地多图 / 三按钮",
+      "depends_on": ["V1.71"],
+      "summary": "功耗口径从「全部未知」反转为「官方规格 + 参考估算 + 手填覆盖」；清单四页签全部可编辑；右下角改三按钮。",
+      "files_added": [],
+      "files_modified": [
+        "js/power-data.js",
+        "js/data.js",
+        "js/asset.js",
+        "js/store.js",
+        "js/render.js",
+        "js/ui.js",
+        "js/export.js",
+        "js/i18n.js",
+        "index.html",
+        "css/app.css",
+        "main.js",
+        "package.json",
+        "VERSION",
+        "README.md",
+        "CHANGELOG.md",
+        "docs/power-audit.md"
+      ],
+      "new_apis": [
+        "RD.listCols / listVals / addListCol / removeListCol / setListVal / listVal",
+        "RD.setBomField",
+        "RD.powerStats() (in js/data.js)",
+        "RDAssets.pickMany()"
+      ],
+      "new_constants": ["RDPower.ESTIMATES", "RDPower.PASSIVE", "BOM_EDIT_FIELDS", "LIST_IDS", "KNOWN_COLS", "IMAGE_MIME"],
+      "power_model": {
+        "kinds": ["datasheet", "category_estimate", "user", "unknown"],
+        "priority": "user > datasheet > category_estimate > unknown",
+        "coverage_of_10401": { "datasheet": 72, "category_estimate": 2476, "unknown": 7853 },
+        "official_sources": "Blackmagic Design 官方 Tech Specs 约 20 条带 URL（ATEM Mini / SDI / Constellation / HyperDeck / Studio Camera 等）",
+        "estimate_note": "非官方标称值",
+        "passive_exclusion": "线材、镜头、三脚架等无源配件不估算"
+      },
+      "ui_changes": [
+        "清单预览四页签（设备/线材/接口/接线明细）全部可编辑",
+        "设备清单品牌 / 功耗/台 / 用途标签单元格直接编辑并写回画布实例",
+        "右下角移除 删除 按钮，改三按钮；Del 键与右键菜单仍可删除",
+        "添加器材 一键生成空白可自定义接口设备框",
+        "添加图 支持一次多选本地 JPG/PNG/GIF/WebP/BMP/TIFF/SVG/AVIF + DXF 自动叠底"
+      ],
+      "main_process_changes": "fs:pick-image 增加 properties:['openFile','multiSelections'] 与显式 IMAGE_MIME 映射",
+      "export_changes": "四类 CSV（设备/集成/线材/EFP使用）全部带出各页签自定义栏位与价格、官网、接口统计；免费版只读且不含自定义列",
+      "render_helpers": ["customBar()", "editCell()", "listCell()", "proCols()"],
+      "probes": ["rea-evidence/w45-v172.cjs (32)", "rea-evidence/w45-asar-v172.cjs (26)"],
+      "acceptance": [
+        "功耗来源四级标注在清单/HUD/CSV 一致",
+        "手填值覆盖估算并计入求和",
+        "w45 全部通过，0 console error"
+      ]
+    },
+    {
+      "id": "V1.73",
+      "from": "1.72.0",
+      "to": "1.73.0",
+      "date": "2026-11-15",
+      "title": "Excel 设备表 / 检查器联动 / NOTES / 预设 / 界面合并",
+      "depends_on": ["V1.72"],
+      "summary": "零依赖 XLSX 与 13 列设备表；自定义栏位落到设备实例实现检查器↔清单↔CSV 双向同步；两种预设；顶栏与右下角按钮重构。",
+      "files_added": [
+        "js/xlsx.js",
+        "js/gearbook.js",
+        "docs/Archer-设备表参考表.xlsx"
+      ],
+      "files_modified": [
+        "js/store.js",
+        "js/render.js",
+        "js/ui.js",
+        "js/export.js",
+        "js/i18n.js",
+        "js/gearlib.js",
+        "index.html",
+        "css/app.css",
+        "main.js",
+        "package.json",
+        "VERSION",
+        "README.md",
+        "CHANGELOG.md"
+      ],
+      "xlsx": {
+        "write": "标准 SpreadsheetML：inlineStr、冻结首行、粗体表头、STORED ZIP 条目 + 自写 CRC32",
+        "read": "支持 STORED 与 DEFLATE(DecompressionStream('deflate-raw'))、sharedStrings、workbook rels",
+        "reference_sheets": ["设备表模板", "字段说明", "接口型号对照", "使用说明"],
+        "reference_file_bytes": 25943
+      },
+      "gearbook_headers_13": [
+        "品牌", "类型", "设备名称", "输入接口", "输入型号种类数", "输入接口总数",
+        "输出接口", "输出型号种类数", "输出接口总数", "功耗(W)", "租赁价(¥/天)", "采购价(¥)", "备注"
+      ],
+      "gearbook_rule": "接口明细列为唯一事实来源；四个计数列导出时派生、导入时忽略；ALIAS 支持中英文表头别名",
+      "new_apis": [
+        "RD.setItemCol(itemId, col, val)",
+        "RD.renameListCol(listId, oldName, newName)",
+        "RD.nextNotesName()",
+        "RD.columnSchema()",
+        "RD.presets / saveColumnPreset / applyColumnPreset / deletePreset",
+        "RD.savePlanPreset / applyPlanPreset",
+        "RDRender.fitBom(body)"
+      ],
+      "new_constants": ["PRESET_KEY = 'archer.presets.v1'", "KNOWN_COLS = ['租赁价 ¥/天','采购价 ¥']"],
+      "schema_migrations": [
+        "自定义栏位值落到设备实例 it.listVals（检查器 / 清单 / CSV 读同一份数据）",
+        "normalize() 迁移 V1.72 plan.customVals（category+name 行键）到匹配 item",
+        "每个 item 补 notes 与 listVals",
+        "renameListCol() 同步迁移 customVals/listVals 与所有 it.listVals"
+      ],
+      "ui_changes": [
+        "移除顶栏 选项 ▾（optsBtn/optionsMenu），网格/端口吸附与布局方向保留专用按钮，线缆显示改 #toggleCables",
+        "清单预览并入 导出 ▾ 首项 data-act=preview；#bomBtn 隐藏保留供 B 快捷键与自动化；预览弹窗内重复 CSV/打印按钮隐藏",
+        "＋NOTES 自动命名 NOTES1/2/3…；栏位名用 input.bom-col-name 可直接重命名",
+        "新增栏位恒追加最后一列；fitBom 动态 colgroup + table-layout:fixed + --bom-fs/--bom-pad，任意多列压在一个页宽内（打印同样生效）",
+        "检查器新增 data-itemcol 输入区显示 R.listCols('gear') 全部栏位",
+        "移除 官网主页 与 Job/asset ID（旧数据兼容保留）；自建面板价格行由 row3 改 row2",
+        "右下三按钮统一 .act.tile（SVG 图标 + 文字）：框选功率 / 添加图 / + 添加器材",
+        "builderStats() 修正端口方向缺失导致输入/输出读数恒为 0；collectBuilder() 不再读 bHomepage",
+        "index.html 新增 gearXlsxFile、＋设备▾ 的 Excel 三项；脚本加载追加 js/xlsx.js 与 js/gearbook.js"
+      ],
+      "export_changes": "js/export.js 的 homepage CSV 列改为 notes；导出不再包含 homepage 列",
+      "i18n_note": "约 90 个新增中文键；带 ▾ 的文案必须把箭头写进 i18n key，否则中文模式丢箭头",
+      "probes": ["rea-evidence/w46-v173.cjs (31)", "rea-evidence/w46-asar-v173.cjs (29)"],
+      "confirmed_decisions": [
+        "参考表 = 模板 + 字段说明",
+        "预设 = 栏位预设与计划预设两种都提供",
+        "Excel 格式 = 真正的 .xlsx",
+        "版本号 = V1.73"
+      ],
+      "acceptance": [
+        "Excel 导出文件可原样再导入，备注字段保留",
+        "预览新增栏位立刻出现在检查器，重命名后历史值不丢",
+        "w46 全部通过，0 console error"
+      ]
+    },
+    {
+      "id": "V1.74",
+      "from": "1.73.0",
+      "to": "1.74.0",
+      "date": "2026-11-16",
+      "title": "设备清单 CSV 合并线材统计",
+      "depends_on": ["V1.73"],
+      "summary": "把设备清单 CSV 改为单文件三区块完整清单；导出菜单去重；保留旧线材 CSV 函数作隐藏兼容入口。",
+      "files_added": [],
+      "files_modified": [
+        "js/export.js",
+        "js/i18n.js",
+        "index.html",
+        "package.json",
+        "VERSION",
+        "main.js",
+        "README.md",
+        "CHANGELOG.md",
+        "rea-evidence/w40-d21-xlr.cjs",
+        "rea-evidence/w42-v16.cjs",
+        "rea-evidence/w43-v17.cjs",
+        "rea-evidence/w44-v171.cjs",
+        "rea-evidence/w45-v172.cjs",
+        "rea-evidence/w46-v173.cjs"
+      ],
+      "new_apis": ["csvBlock()", "cableSummaryBlock()", "cableMergedBlock()"],
+      "output_file": "<计划名>-equipment-and-cable-list.csv",
+      "csv_blocks": [
+        {
+          "order": 1,
+          "name": "设备明细 + TOTAL",
+          "header": ["category", "gear", "maker", "qty", "unit_weight_kg", "total_weight_kg", "rack_u", "watts_per_unit", "watts_total", "power_source", "labels", "rental_price_cny", "purchase_price_cny", "notes", "in_types", "in_ports", "out_types", "out_ports"],
+          "extra": "gear 自定义栏位"
+        },
+        {
+          "order": 2,
+          "name": "# 线材统计 · 按类型汇总",
+          "header": ["cable_type", "qty", "total_m", "avg_m", "max_m", "min_m", "direction"],
+          "extra": "合计行"
+        },
+        {
+          "order": 3,
+          "name": "# 线材统计 · 合并同类项（类型 + 长度）",
+          "header": ["no", "cable_type", "length_m", "qty", "total_m", "direction", "cable_labels"],
+          "extra": "cables 自定义栏位 + 合计行"
+        }
+      ],
+      "menu_changes": [
+        "设备清单 CSV → 设备与线材清单 CSV",
+        "可见的 线材清单 CSV 移除",
+        "集成清单 CSV / EFP使用清单 CSV 不变",
+        "RDExport.exportCableCsv() 与隐藏按钮保留，输出与旧版逐字一致"
+      ],
+      "edge_cases": [
+        "无线材仍输出两个表头与合计 0",
+        "只有线材没有设备的旧计划可导出",
+        "完全空计划才提示「计划里还没有器材」",
+        "区块标题跟随中英文界面"
+      ],
+      "probes": ["rea-evidence/w47-v174.cjs (44)", "rea-evidence/w47-asar-v174.cjs (33)"],
+      "confirmed_decisions": [
+        "合并口径 = 设备清单 CSV 直接合并",
+        "线材内容 = 汇总 + 合并同类项明细两块都在内",
+        "交付 = 升到 V1.74 并重新打包"
+      ],
+      "acceptance": [
+        "三区块顺序、合计、空行与 # 标题行正确",
+        "Excel/WPS 打开为一张可读表",
+        "w47 全部通过，0 console error"
+      ]
+    }
+  ],
+  "global_constraints": [
+    "无 bundler：index.html 的 script src 顺序即依赖；js/power-data.js 必须在 js/data.js 之前，js/xlsx.js 必须在 js/gearbook.js 之前；运行时脚本 9 → 14",
+    "contextIsolation 开启：文件能力一律走 preload.js 的 archerFS 桥，渲染进程不 require('fs')；必须保留浏览器回退路径（CDP 探针依赖）",
+    "localStorage 约 5MB：底图只存 assetId，导出时才内嵌 data URL",
+    "Pro 门禁在 UI 按钮层，不在导出函数内部；探针须点击真实按钮",
+    "i18n 以中文为 key，apply() 整体替换 textContent，带 ▾ 的文案必须把箭头写进 key",
+    "SVG 导出必须合法 XML：FONT 字体串用单引号，保留 DOMParser 预检与剥 font-family 重试（V1.6 修复）",
+    "端口方向完整性：connect() 恒把 output 侧存为 c.from，拖动只改 x/y；不要覆盖 route.js 的 combPts/route/manRoute 修复（w38 守卫）",
+    "CSV 兼容底线：exportCableCsv()、V1.7 的 CSV 表头字段、cableGroups() 的 signal|length 合并键只能追加不能破坏"
+  ],
+  "data_migrations": [
+    { "stage": "V1.71", "rule": "watts:0 → watts:null + powerSource.kind=unknown；补 underlays[]" },
+    { "stage": "V1.72", "rule": "plan.customCols/customVals 由 listCols/listVals 兼容读取，gear 别名保留" },
+    { "stage": "V1.73", "rule": "customVals 行键值迁移到 it.listVals；每个 item 补 notes、listVals" }
+  ],
+  "execution_order": [
+    "备份基线目录与 1.7备份版 exe，作为只读回退点",
+    "按 V1.71 → V1.72 → V1.73 → V1.74 依次落地，每批次跑对应探针 + 全套历史回归，全绿再进下一批",
+    "数据迁移写在 normalize() 中，保证 V1.7 旧计划可被 V1.74 直接打开",
+    "npx electron-builder --win --x64 生成 portable + NSIS",
+    "用 @electron/asar 校验包内 js/*.js、index.html、package.json，确认不是旧包改名",
+    "记录 sha256 并交付"
+  ],
+  "recommended_shortcut": "不必在 1.7 源码上逐补丁升级：直接以 archer-digram/（V1.74）源码与产物为目标，1.7备份版仅作回退副本；两者已在 archer-digram/dist/ 并存且 V1.74 哈希未变。",
+  "verification_plan": {
+    "syntax": "for f in *.js js/*.js; do node --check \"$f\"; done",
+    "main_probes": ["w44-v171.cjs", "w45-v172.cjs", "w46-v173.cjs", "w47-v174.cjs", "w48-v17-backup.cjs"],
+    "history_probes": ["w31-wires.cjs", "w35-layout.cjs", "w38-drag-integrity.cjs", "w40-d21-xlr.cjs", "w42-v16.cjs", "w43-v17.cjs"],
+    "asar_probes": ["w44-asar-v171.cjs", "w45-asar-v172.cjs", "w46-asar-v173.cjs", "w47-asar-v174.cjs", "w48-asar-v17-backup.cjs"],
+    "expect": "ALL PASS / 0 console error / portable + NSIS 产物生成"
+  },
+  "evidence": [
+    { "type": "changelog", "path": "archer-digram/CHANGELOG.md", "locator": "lines 3-90" },
+    { "type": "readme", "path": "archer-digram/README.md", "locator": "lines 70-97" },
+    { "type": "source", "path": "archer-digram/js/", "note": "5 new modules + modified store/render/ui/export/data/i18n" },
+    { "type": "bridge", "path": "archer-digram/preload.js", "locator": "lines 26-45" },
+    { "type": "ipc", "path": "archer-digram/main.js", "locator": "9 ipcMain.handle('fs:*')" },
+    { "type": "artifact", "path": "archer-digram/docs/Archer-设备表参考表.xlsx", "bytes": 25943 },
+    { "type": "audit", "path": "archer-digram/docs/power-audit.md" },
+    { "type": "spec", "path": "archer-digram/docs/spec-v1.8.json", "status": "CONFIRMED_AND_EXECUTED" },
+    { "type": "probes", "path": "rea-evidence/", "note": "w44..w48 及对应 asar 校验" }
+  ],
+  "limitations": [
+    "1.7备份版是按 V1.7 功能集重建，不是原始 V1.7 二进制逐字节复原；清单描述功能与行为差异，不是二进制补丁",
+    "基于 CHANGELOG、源码静态差异核对与探针结果整理，未逐行 diff 全部代码；细节以目标版本源码为准",
+    "功耗数值来自 V1.72 联网核对的 BMD 官方 Tech Specs 与同系列参考估算；重新升级或换数据源需复核 URL 与口径",
+    "反向兼容未验证：V1.74 可读 V1.7 旧计划，但 V1.74 计划能否被 1.7备份版完整读回未测试；回退前请导出 JSON 备份",
+    "Excel 读取依赖 DecompressionStream('deflate-raw')，旧版 Chromium 需另存 CSV"
+  ],
+  "deliverables_current": [
+    "archer-digram/dist/Archer-Diagram V1.74.exe",
+    "archer-digram/dist/Archer-Diagram V1.74 Setup.exe",
+    "archer-digram/dist/Archer-Diagram 1.7备份版.exe",
+    "archer-digram/dist/Archer-Diagram 1.7备份版 Setup.exe",
+    "archer-digram/docs/Archer-设备表参考表.xlsx"
+  ]
+}

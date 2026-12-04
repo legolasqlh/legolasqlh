@@ -1,0 +1,50 @@
+{
+  "name": "archer-diagram-ver1-27",
+  "productName": "Archer_Diagram",
+  "version": "1.28.13",
+  "description": "A/V rig planning: signature library, diagram, patch list and bill of materials",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64",
+    "dist:dir": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.rigdeck.desktop",
+    "productName": "Archer_Diagram",
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "css/**/*",
+      "js/**/*",
+      "assets/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "artifactName": "Archer_Diagram Ver1.28n Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "Archer_Diagram Ver1.28n.${ext}"
+    }
+  }
+}

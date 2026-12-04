@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Archer_Diagram Ver1.28n — A/V 布线排布规划</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="shell">
+
+  <header id="topbar">
+    <button class="brand" id="boardBtn" data-i18n-title="项目列表"><span class="dot"></span>Archer_Diagram <small>Ver1.28n</small></button>
+    <input id="planName" class="plan-name" value="Untitled plan" spellcheck="false">
+
+    <div class="seg" data-i18n-title="撤销 / 重做">
+      <button id="undo" data-i18n-title="撤销 (Ctrl+Z)">↶</button>
+      <button id="redo" data-i18n-title="重做 (Ctrl+Shift+Z)">↷</button>
+    </div>
+
+    <div class="seg" data-i18n-title="视图缩放">
+      <button id="zoomOut">−</button>
+      <button id="zoomFit" data-i18n-title="缩放到适合 (F)" data-i18n="适配">适配</button>
+      <button id="zoomIn">+</button>
+    </div>
+    <span class="zoom-readout" id="zoomReadout">100%</span>
+
+    <span class="spacer"></span>
+
+    <!-- V1.77: all six canvas options moved into the third bottom-right tile.
+         The original topbar buttons stay in the DOM (hidden) so shortcuts,
+         renderStatus(), the i18n keys and the automation probes keep working. -->
+    <button class="btn ghost sm" id="toggleSnap" data-i18n-title="网格吸附 (G)" hidden style="display:none!important">网格吸附: 开</button>
+    <button class="btn ghost sm" id="layoutBtn" data-i18n-title="按信号流向自动排布：信号源在左，视频在上、音频在下，推流类在右" data-i18n="布局 ⤢" hidden style="display:none!important">布局 ⤢</button>
+    <button class="btn ghost sm" id="togglePortSnap" data-i18n-title="连线时吸附到端口" hidden style="display:none!important">端口吸附: 开</button>
+    <button class="btn ghost sm" id="toggleCables" data-i18n-title="显示 / 隐藏画布线缆" data-i18n="线缆: 开" hidden style="display:none!important">线缆: 开</button>
+    <button class="btn ghost sm" id="oriBtn" data-i18n-title="切换布局方向 (O)" hidden style="display:none!important">布局: 左右</button>
+    <button class="btn ghost sm" id="themeBtn" data-i18n-title="切换亮色 / 暗色主题" hidden style="display:none!important">🌙 暗色</button>
+    <!-- V1.73: 「清单预览」已并入「导出 ▾」；保留隐藏入口供 B 快捷键与自动化使用 -->
+    <button class="btn ghost sm" id="bomBtn" data-i18n-title="设备清单与线材统计" data-i18n="清单预览" hidden style="display:none!important">清单预览</button>
+    <button class="btn ghost sm" id="licenseBtn" data-i18n-title="授权状态 / 升级 Pro"></button>
+    <button class="btn ghost sm" id="aboutBtn" data-i18n="关于/咨询" data-i18n-title="关于 Archer Diagram / 联系作者">关于/咨询</button>
+    <button class="btn ghost sm" id="plansBtn" data-i18n="预设 ▾" data-i18n-title="预设（保存在本地浏览器）">预设 ▾</button>
+    <button class="btn ghost sm" id="newPlan" data-i18n="新建" data-i18n-title="新建计划">新建</button>
+    <button class="btn ghost sm" id="newGearBtn" data-i18n="＋ 设备 ▾" data-i18n-title="新增设备 / 打开本地库">＋ 设备 ▾</button>
+    <div class="seg lang-seg" id="langSeg" data-i18n-title="切换语言 / Switch language">
+      <button data-lang="zh" class="on" data-i18n="简">简</button>
+      <button data-lang="zh-TW" data-i18n="繁">繁</button>
+      <button data-lang="en">EN</button>
+    </div>
+    <button class="btn primary sm" id="exportBtn" data-i18n="导出 ▾">导出 ▾</button>
+
+    <div class="menu" id="plansMenu"></div>
+
+    <div class="menu" id="newGearMenu">
+      <button data-newgear="blank" data-i18n="新建空白设备">新建空白设备</button>
+      <button data-newgear="build" data-i18n="自定义设备（完整字段）">自定义设备（完整字段）</button>
+      <button data-newgear="library" data-i18n="从库中挑选">从库中挑选</button>
+      <hr>
+      <button data-newgear="openlib" data-i18n="打开本地库…">打开本地库…</button>
+      <button data-newgear="importlib" data-i18n="导入本地库…">导入本地库…</button>
+      <button data-newgear="exportlib" data-i18n="导出库备份">导出库备份</button>
+      <button data-newgear="libpath" data-i18n="自定义存储位置…">自定义存储位置…</button>
+      <hr>
+      <button data-newgear="importxlsx" data-i18n="导入 Excel 设备表…">导入 Excel 设备表…</button>
+      <button data-newgear="exportxlsx" data-i18n="导出 Excel 设备表">导出 Excel 设备表</button>
+      <button data-newgear="refxlsx" data-i18n="生成参考表 (Excel)">生成参考表 (Excel)</button>
+    </div>
+
+    <div class="menu" id="exportMenu">
+      <button data-act="preview" data-i18n="清单预览 ▤">清单预览 ▤</button>
+      <hr>
+      <button data-act="png" data-i18n="PNG 图片">PNG 图片</button>
+      <button data-act="pdf" data-i18n="PDF 文档">PDF 文档</button>
+      <hr>
+      <button data-act="patchcsv" data-i18n="EFP使用清单 CSV">EFP使用清单 CSV</button>
+      <button data-act="packcsv" data-i18n="集成清单 CSV">集成清单 CSV</button>
+      <button data-act="bomcsv" data-i18n="设备与线材清单 CSV">设备与线材清单 CSV</button>
+      <!-- V1.74: 线材统计已并入上方清单，独立线材 CSV 只保留隐藏兼容入口 -->
+      <button data-act="cablecsv" data-i18n="线材清单 CSV" hidden style="display:none!important">线材清单 CSV</button>
+      <hr>
+      <button data-act="json" data-i18n="保存计划 (.json)">保存计划 (.json)</button>
+      <button data-act="load" data-i18n="载入计划…">载入计划…</button>
+      <input type="file" id="loadFile" accept="application/json" hidden>
+    </div>
+  </header>
+
+  <aside id="left">
+    <div class="rail-section">
+      <div class="rail-title" data-i18n="工具">工具</div>
+      <div class="toolset" id="toolset">
+        <button data-tool="select" class="on" data-i18n-title="选择 / 移动 (V)">✥<span>V</span></button>
+        <button data-tool="cable" data-i18n-title="连线 (C)">⌁<span>C</span></button>
+        <button data-tool="zone" data-i18n-title="区域 (Z)">▢<span>Z</span></button>
+        <button data-tool="text" data-i18n-title="文字标签 (T)">T<span>T</span></button>
+        <button data-tool="image" data-i18n-title="选择并调整图片 / 图纸（I）">▧<span>I</span></button>
+        <button data-tool="pan" data-i18n-title="平移画布 (H)">✋<span>H</span></button>
+      </div>
+    </div>
+
+    <div class="rail-section" style="padding-bottom:6px">
+      <div class="rail-title"><span data-i18n="接口类型">接口类型</span> <span id="cableTypeName" style="color:var(--text-dim)"></span></div>
+      <select id="cableType" style="width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px"></select>
+    </div>
+
+    <div class="lib-head">
+      <div class="rail-title" style="padding:0;margin:0" data-i18n=" 设备">设备</div>
+      <div class="lib-head-btns">
+        <button class="btn sm ghost" id="libToggleAll" style="padding:1px 6px" data-i18n-title="全部展开 / 全部收起">⌄⌃</button>
+        <button class="btn sm ghost" id="addGear" style="padding:1px 7px" data-i18n="+ 新建">+ 新建</button>
+      </div>
+    </div>
+    <div class="lib-search">
+      <input id="libSearch" placeholder="搜索器材 / 品牌…" data-i18n-ph="搜索器材 / 品牌…" spellcheck="false">
+      <select id="libScope">
+        <option value="all" data-i18n="全部">全部</option>
+        <option value="mine" data-i18n="我的器材">我的器材</option>
+      </select>
+    </div>
+    <div id="libMeta" class="lib-meta"></div>
+    <div id="library"></div>
+  </aside>
+
+  <main id="stage">
+    <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="stage-empty" id="stageEmpty" data-i18n-html="从左侧拖入器材开始排布，或按 <b>C</b> 从输出端口拖到输入端口连线">从左侧拖入器材开始排布，或按 <b>C</b> 从输出端口拖到输入端口连线</div>
+    <div class="hint" id="hint"></div>
+
+    <!-- V1.77: four identical icon tiles. #3 "选项" owns every canvas option. -->
+    <div id="stageActions">
+      <button class="act tile" data-act="marquee" data-i18n-title="框选设备并自动统计总功耗 (M)">
+        <span class="tile-ico"><svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="2.2" width="13.6" height="13.6" rx="1.6" stroke-dasharray="3 2"/><path d="M10 5 6.9 9.9h2.5l-.7 3.3 3.5-5.1h-2.4z" fill="currentColor" stroke="none"/></svg></span>
+        <span data-i18n="框选功率">框选功率</span>
+      </button>
+      <button class="act tile" data-act="add-image" data-i18n-title="导入本地图片 / 图纸（JPG / PNG / CAD-DXF 等）自动叠底">
+        <span class="tile-ico"><svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="14" height="12" rx="2"/><circle cx="6.4" cy="7.4" r="1.2"/><path d="M2.8 13.2 7 9.4l2.5 2.1 2.7-3.1 3 4.8"/></svg></span>
+        <span data-i18n="添加图">添加图</span>
+      </button>
+      <button class="act tile" id="optionsBtn" data-act="options" data-i18n-title="画布选项：网格吸附 / 布局 / 端口吸附 / 布局方向 / 线缆显示 / 主题">
+        <span class="tile-ico"><svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 5h13M2.5 9h13M2.5 13h13"/><circle cx="6.5" cy="5" r="1.7" fill="currentColor" stroke="none"/><circle cx="11.5" cy="9" r="1.7" fill="currentColor" stroke="none"/><circle cx="8" cy="13" r="1.7" fill="currentColor" stroke="none"/></svg></span>
+        <span data-i18n="选项">选项</span>
+      </button>
+      <button class="act tile" data-act="add-gear" data-i18n-title="快速新建一个可自定义接口的空白设备">
+        <span class="tile-ico"><svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="3" width="13.6" height="12" rx="2"/><path d="M9 6.2v5.6M6.2 9h5.6"/></svg></span>
+        <span data-i18n="+ 添加器材">+ 添加器材</span>
+      </button>
+
+      <div class="menu up" id="optionsMenu">
+        <span class="opt-head" data-i18n="画布选项">画布选项</span>
+        <button data-opt="snap"><span data-i18n="网格吸附">网格吸附</span><span class="opt-state" data-optstate="snap"></span></button>
+        <button data-opt="layout"><span data-i18n="自动布局">自动布局</span><span class="opt-state" data-optstate="layout"></span></button>
+        <button data-opt="layoutmode"><span data-i18n="布局模式">布局模式</span><span class="opt-state" data-optstate="layoutmode"></span></button>
+        <button data-opt="portSnap"><span data-i18n="端口吸附">端口吸附</span><span class="opt-state" data-optstate="portSnap"></span></button>
+        <button data-opt="orientation"><span data-i18n="布局方向（左右 / 上下）">布局方向（左右 / 上下）</span><span class="opt-state" data-optstate="orientation"></span></button>
+        <button data-opt="cables"><span data-i18n="显示线缆">显示线缆</span><span class="opt-state" data-optstate="cables"></span></button>
+        <button data-opt="mergeSameDir"><span data-i18n="合并同向线缆（仅显示）">合并同向线缆（仅显示）</span><span class="opt-state" data-optstate="mergeSameDir"></span></button>
+        <button data-opt="theme"><span data-i18n="暗色 / 亮色">暗色 / 亮色</span><span class="opt-state" data-optstate="theme"></span></button>
+        <hr>
+        <span class="opt-head" data-i18n="对齐与分布（框选 ≥2 台生效）">对齐与分布（框选 ≥2 台生效）</span>
+        <div class="align-grid" id="alignGrid">
+          <button data-align="left" data-i18n-title="左对齐">⇤ <span data-i18n="左对齐">左对齐</span></button>
+          <button data-align="hcenter" data-i18n-title="水平居中">↔ <span data-i18n="水平居中">水平居中</span></button>
+          <button data-align="right" data-i18n-title="右对齐">⇥ <span data-i18n="右对齐">右对齐</span></button>
+          <button data-align="top" data-i18n-title="上对齐">⇧ <span data-i18n="上对齐">上对齐</span></button>
+          <button data-align="vcenter" data-i18n-title="垂直居中">↕ <span data-i18n="垂直居中">垂直居中</span></button>
+          <button data-align="bottom" data-i18n-title="下对齐">⇩ <span data-i18n="下对齐">下对齐</span></button>
+          <button data-align="hdist" data-i18n-title="水平等距">⇹ <span data-i18n="水平等距">水平等距</span></button>
+          <button data-align="vdist" data-i18n-title="垂直等距">⇳ <span data-i18n="垂直等距">垂直等距</span></button>
+        </div>
+      </div>
+    </div>
+    <div id="selPower"></div>
+    <input type="file" id="underlayFile" accept=".jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.svg,.avif,.dxf,.dwg" multiple hidden>
+    <input type="file" id="libraryFile" accept=".json,application/json" hidden>
+    <input type="file" id="gearXlsxFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+  </main>
+
+  <aside id="right">
+    <div class="tabs" id="tabs">
+      <button data-tab="inspector" class="on" data-i18n="检查器">检查器</button>
+      <button data-tab="pack" data-i18n="集成">集成</button>
+      <button data-tab="patch" data-i18n="EFP使用">EFP使用</button>
+      <button data-tab="key" data-i18n="线材">线材</button>
+    </div>
+
+    <div class="tabpane on" id="pane-inspector">
+      <div id="inspector"></div>
+    </div>
+
+    <div class="tabpane" id="pane-pack">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px">
+        <strong style="font-size:12px" data-i18n="集成进度">集成进度</strong>
+        <span>
+          <button class="btn sm ghost" id="packBom" style="padding:1px 6px" data-i18n-title="打开完整设备清单" data-i18n="清单">清单</button>
+          <span id="packCount" style="font-family:var(--mono);font-size:11px;color:var(--text-faint)"></span>
+        </span>
+      </div>
+      <div class="progress"><i id="packBar" style="width:0%"></i></div>
+      <div id="packList"></div>
+    </div>
+
+    <div class="tabpane" id="pane-patch">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <strong style="font-size:12px" data-i18n="EFP使用清单">EFP使用清单</strong>
+        <button class="btn sm" id="patchCsv">CSV</button>
+      </div>
+      <div id="patchList"></div>
+    </div>
+
+    <div class="tabpane" id="pane-key">
+      <div class="rail-title" data-i18n="线材">线材</div>
+      <div class="cable-key" id="cableKey"></div>
+      <div class="rail-title" style="margin-top:16px" data-i18n="合计">合计</div>
+      <div id="cableTotals" style="font-size:12px;color:var(--text-dim)"></div>
+      <button class="btn sm" id="keyBom" style="width:100%;margin-top:12px" data-i18n="线材统计 / 设备清单 →">线材统计 / 设备清单 →</button>
+    </div>
+  </aside>
+
+  <footer id="statusbar">
+    <span><span data-i18n="器材">器材</span> <b id="stItems">0</b></span>
+    <span class="sep">|</span>
+    <span><span data-i18n="线材">线材</span> <b id="stCables">0</b></span>
+    <span class="sep">|</span>
+    <span><span data-i18n="选择">选择</span> <b id="stSel">无</b></span>
+    <span class="sep">|</span>
+    <span><span data-i18n="工具">工具</span> <b id="stTool">选择</b></span>
+    <span class="sep">|</span>
+    <span id="stHint" data-i18n="拖出端口连线 · Ctrl+Z 撤销 · Del 删除 · F 适配视图">拖出端口连线 · Ctrl+Z 撤销 · Del 删除 · F 适配视图</span>
+    <span class="spacer" style="flex:1"></span>
+    <span data-i18n="本地自动保存">本地自动保存</span>
+  </footer>
+</div>
+
+<!-- 项目列表 -->
+<div class="overlay" id="board">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 data-i18n="项目">项目</h2>
+      <div class="board-tabs" id="boardTabs">
+        <button data-status="all" class="on" data-i18n="全部">全部</button>
+        <button data-status="active" data-i18n="进行中">进行中</button>
+        <button data-status="upcoming" data-i18n="待开始">待开始</button>
+        <button data-status="past" data-i18n="已完成">已完成</button>
+        <button data-status="archived" data-i18n="已归档">已归档</button>
+      </div>
+      <span class="spacer" style="flex:1"></span>
+      <button class="btn primary sm" id="boardNew" data-i18n="+ 新建项目">+ 新建项目</button>
+      <button class="icon-btn" id="boardClose" data-i18n-title="关闭">×</button>
+    </div>
+
+    <form class="newplan-form" id="newPlanForm" hidden>
+      <input name="name" data-i18n-ph="项目名称" placeholder="项目名称" required>
+      <input name="client" data-i18n-ph="客户" placeholder="客户">
+      <input name="jobId" placeholder="Job ID">
+      <select name="status">
+        <option value="active" data-i18n="进行中">进行中</option>
+        <option value="upcoming" data-i18n="待开始">待开始</option>
+        <option value="past" data-i18n="已完成">已完成</option>
+      </select>
+      <input name="eventDate" type="date">
+      <button class="btn primary sm" type="submit" data-i18n="创建">创建</button>
+    </form>
+
+    <div class="board-grid" id="boardGrid"></div>
+  </div>
+</div>
+
+<!-- 器材库 / 自建器材 -->
+<div class="overlay" id="gearModal">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 data-i18n="添加器材">添加器材</h2>
+      <div class="seg">
+        <button id="gmTabCommunity" class="on" data-i18n="社区器材库">社区器材库</button>
+        <button id="gmTabBuild" data-i18n="自建器材">自建器材</button>
+      </div>
+      <span class="spacer" style="flex:1"></span>
+      <button class="icon-btn" id="gmClose" data-i18n-title="关闭">×</button>
+    </div>
+
+    <div class="gm-pane" id="gmCommunity">
+      <div class="lib-search wide">
+        <input id="gmSearch" data-i18n-ph="搜索名称、品牌或分类…" placeholder="搜索名称、品牌或分类…" spellcheck="false">
+        <select id="gmCat"><option value="" data-i18n="全部分类">全部分类</option></select>
+      </div>
+      <div class="gm-list" id="gmList"></div>
+    </div>
+
+    <div class="gm-pane" id="gmBuild" hidden>
+      <div class="builder">
+        <div class="builder-main">
+          <div class="row2">
+            <div class="field"><label data-i18n="名称">名称</label><input id="bName" placeholder="e.g. AJA Ki Pro GO"></div>
+            <div class="field"><label data-i18n="制造商">制造商</label><input id="bMaker" placeholder="e.g. AJA"></div>
+          </div>
+          <div class="row3">
+            <div class="field"><label data-i18n="分类">分类</label><input id="bCat" placeholder="Signal & converters"></div>
+            <div class="field"><label data-i18n="重量 kg">重量 kg</label><input id="bWeight" type="number" step="0.1" min="0" value="0"></div>
+            <div class="field"><label><span data-i18n="功率">功率</span> <span style="color:var(--text-faint);font-size:10px" data-i18n="未知可留空">未知可留空</span></label><input id="bWatts" type="number" step="1" min="0" placeholder="未知"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label data-i18n="租赁价 ¥/天">租赁价 ¥/天</label><input id="bRental" type="number" step="1" min="0" placeholder="—"></div>
+            <div class="field"><label data-i18n="采购价 ¥">采购价 ¥</label><input id="bPurchase" type="number" step="1" min="0" placeholder="—"></div>
+          </div>
+          <div class="rail-title" style="margin-top:12px" data-i18n="输入">输入
+            <button class="btn sm ghost" id="bAddIn" style="padding:1px 7px" data-i18n="+ 输入">+ 输入</button>
+            <input id="bBulkIn" type="number" min="1" max="64" value="4" style="width:46px;margin-left:6px" data-i18n-title="批量添加数量">
+            <button class="btn sm ghost" id="bBulkAddIn" style="padding:1px 7px" data-i18n="×批量">×批量</button></div>
+          <div id="bIns" class="port-builder"></div>
+          <div class="rail-title" style="margin-top:12px" data-i18n="输出">输出
+            <button class="btn sm ghost" id="bAddOut" style="padding:1px 7px" data-i18n="+ 输出">+ 输出</button>
+            <input id="bBulkOut" type="number" min="1" max="64" value="2" style="width:46px;margin-left:6px" data-i18n-title="批量添加数量">
+            <button class="btn sm ghost" id="bBulkAddOut" style="padding:1px 7px" data-i18n="×批量">×批量</button></div>
+          <div id="bOuts" class="port-builder"></div>
+        </div>
+        <div class="builder-side">
+          <div class="rail-title" data-i18n="预览">预览</div>
+          <div id="bPreview" class="builder-preview"></div>
+          <div id="bStats" class="hintbox" data-i18n="输入 0 种 / 0 口 · 输出 0 种 / 0 口">输入 0 种 / 0 口 · 输出 0 种 / 0 口</div>
+          <div class="hintbox" data-i18n="功耗留空即标为「未知」，可在检查器中随时补填。">功耗留空即标为「未知」，可在检查器中随时补填。</div>
+          <div class="hintbox" data-i18n="端口名称以数字结尾时，新建端口会自动递增（HDMI In 1 → HDMI In 2）。">端口名称以数字结尾时，新建端口会自动递增（HDMI In 1 → HDMI In 2）。</div>
+          <button class="btn primary" id="bSave" style="width:100%" data-i18n="保存并加入计划">保存并加入计划</button>
+          <button class="btn ghost" id="bSaveOnly" style="width:100%;margin-top:6px" data-i18n="只保存到我的器材">只保存到我的器材</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 设备清单 / 线材统计 -->
+<div class="overlay" id="bom">
+  <div class="sheet wide bom-sheet">
+    <div class="sheet-head">
+      <h2 data-i18n="设备与线材清单">设备与线材清单</h2>
+      <div class="board-tabs" id="bomTabs">
+        <button data-bom="gear" class="on" data-i18n="设备清单">设备清单</button>
+        <button data-bom="cables" data-i18n="线材统计">线材统计</button>
+        <button data-bom="ports" data-i18n="接口 / 端口">接口 / 端口</button>
+        <button data-bom="patch" data-i18n="接线明细">接线明细</button>
+      </div>
+      <span class="spacer" style="flex:1"></span>
+      <!-- V1.73: CSV / 打印 已并入顶栏「导出 ▾」，此处不再重复；隐藏入口保留自动化兼容 -->
+      <button class="btn sm" id="bomCsvGear" data-i18n="设备 CSV" hidden style="display:none!important">设备 CSV</button>
+      <button class="btn sm" id="bomCsvCable" data-i18n="线材 CSV" hidden style="display:none!important">线材 CSV</button>
+      <button class="btn sm" id="bomPrint" data-i18n="打印 / PDF" hidden style="display:none!important">打印 / PDF</button>
+      <button class="icon-btn" id="bomClose" data-i18n-title="关闭">×</button>
+    </div>
+    <div class="bom-head-line">
+      <b id="bomPlanName">—</b>
+      <span id="bomPlanMeta"></span>
+    </div>
+    <div id="bomSummary" class="bom-summary"></div>
+    <div id="bomBody" class="bom-body"></div>
+  </div>
+</div>
+
+  <div class="ctxmenu" id="ctxMenu"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- 授权 / 升级 Pro -->
+  <div class="overlay" id="licenseModal">
+    <div class="sheet" style="max-width:480px">
+      <div class="sheet-head">
+        <h2 id="licTitle" data-i18n="升级到 Pro">升级到 Pro</h2>
+        <span class="spacer" style="flex:1"></span>
+        <button class="icon-btn" id="licClose" data-i18n-title="关闭">×</button>
+      </div>
+      <div class="lic-body">
+        <div id="licStatus" class="lic-status"></div>
+
+        <div class="lic-buy" id="licBuy">
+          <p class="lic-buy-title" data-i18n="购买 Pro（¥50 终身，含全部功能与 v1.x 升级）">购买 Pro（¥50 终身，含全部功能与 v1.x 升级）</p>
+          <div class="lic-pay">
+            <img id="payQr" src="assets/pay-qr.png" alt="微信收款码（¥50）" width="168">
+            <div class="lic-pay-info">
+              <div class="lic-price">¥50 <span data-i18n="终身">终身</span></div>
+              <p class="lic-note" data-i18n="购买方式：扫码付款 ¥50，付款后点击确认生成 ArcherQin 验证码。">购买方式：扫码付款 ¥50，付款后点击确认生成 ArcherQin 验证码。</p>
+              <button class="btn primary sm" id="licPaidConfirm" style="margin-top:10px" data-i18n="我已付款 · 确认生成验证码">我已付款 · 确认生成验证码</button>
+            </div>
+          </div>
+          <div class="lic-codeblock" id="licCodeBlock" hidden>
+            <div class="lic-note" data-i18n="你的 ArcherQin 验证码（付款凭证，请妥善保管）">你的 ArcherQin 验证码（付款凭证，请妥善保管）</div>
+            <div class="lic-keyrow">
+              <code id="licPayCodeText"></code>
+              <button class="btn sm ghost" id="licPayCopy" data-i18n="复制代码">复制代码</button>
+            </div>
+            <div class="lic-contact" data-i18n-html="请将此验证码发送至 13636691700，作者核实后为你生成正式激活密钥。">请将此验证码发送至 <b>13636691700</b>，作者核实后为你生成正式激活密钥。</div>
+          </div>
+        </div>
+
+        <div class="lic-activate">
+          <label data-i18n="输入激活密钥">输入激活密钥</label>
+          <input id="licKey" placeholder="ARCHER-PRO-XXXXXXXX-YYYY" spellcheck="false" autocomplete="off">
+          <div class="lic-err" id="licErr"></div>
+          <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+            <button class="btn primary" id="licActivate" data-i18n="激活">激活</button>
+            <button class="btn ghost" id="licDeactivate" data-i18n="退出激活" hidden>退出激活</button>
+          </div>
+        </div>
+
+        <div class="lic-vip" id="licVipBlock">
+          <label data-i18n="VIP 码">VIP 码</label>
+          <div class="lic-viprow">
+            <input id="licVip" placeholder="VIP-CODE" spellcheck="false" autocomplete="off">
+            <button class="btn" id="licVipBtn" data-i18n="兑换">兑换</button>
+          </div>
+          <div class="lic-err" id="licVipErr"></div>
+          <p class="lic-note" data-i18n="输入 VIP 码可直接解锁全功能">输入 VIP 码可直接解锁全功能</p>
+        </div>
+
+        <div class="lic-keyblock" id="licKeyBlock" hidden>
+          <div class="lic-note" data-i18n="你的激活密钥（请妥善保管）">你的激活密钥（请妥善保管）</div>
+          <div class="lic-keyrow">
+            <code id="licKeyText"></code>
+            <button class="btn sm ghost" id="licCopy" data-i18n="复制密钥">复制密钥</button>
+          </div>
+        </div>
+
+        <div class="lic-portable" id="licPortable">
+          <div class="lic-note" data-i18n="XML 同步包：把授权票据与预设库打包成一个本地 .xml 文件，可在网页版 / 本地版 / 直接打开的 HTML 版之间互通；免费用户也能单独同步预设库。">XML 同步包：把授权票据与预设库打包成一个本地 .xml 文件，可在网页版 / 本地版 / 直接打开的 HTML 版之间互通；免费用户也能单独同步预设库。</div>
+          <div class="lic-viprow" style="margin-top:10px">
+            <button class="btn sm primary" id="licExportXml" data-i18n="导出 XML 同步包">导出 XML 同步包</button>
+            <button class="btn sm ghost" id="licImportXml" data-i18n="导入 XML 同步包">导入 XML 同步包</button>
+            <input type="file" id="licXmlFile" accept=".xml,application/xml,text/xml" hidden>
+          </div>
+          <div class="lic-err" id="licXmlErr"></div>
+          <hr style="border:0;border-top:1px dashed var(--line);margin:10px 0">
+          <div class="lic-note" data-i18n="也可以只复制票据文本（不含预设）：">也可以只复制票据文本（不含预设）：</div>
+          <div class="lic-viprow">
+            <button class="btn sm ghost" id="licExportTicket" data-i18n="导出授权票据">导出授权票据</button>
+            <button class="btn sm ghost" id="licImportTicket" data-i18n="导入授权票据">导入授权票据</button>
+          </div>
+          <textarea id="licTicketText" class="lic-ticket-text" spellcheck="false" placeholder="ARCHER-LICENSE-v1:..."></textarea>
+          <div class="lic-err" id="licTicketErr"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<!-- Ver1.28b: 关于 / 咨询（付费 / VIP 可填写联系资料） -->
+  <div class="overlay" id="aboutModal">
+    <div class="sheet" style="max-width:520px">
+      <div class="sheet-head">
+        <h2 data-i18n="关于 / 咨询">关于 / 咨询</h2>
+        <span class="spacer" style="flex:1"></span>
+        <button class="icon-btn" id="aboutClose" data-i18n-title="关闭">×</button>
+      </div>
+      <div class="lic-body">
+        <div class="about-brand">
+          <span class="dot"></span>
+          <b>Archer_Diagram</b>
+          <span class="about-ver">Ver1.28n</span>
+          <span class="lic-badge" id="aboutBadge">FREE</span>
+        </div>
+        <p class="lic-note" data-i18n="A/V 布线规划 / 设备清单 / 线材统计 / 电源功耗计算。">A/V 布线规划 / 设备清单 / 线材统计 / 电源功耗计算。</p>
+
+        <div class="about-contact">
+          <div class="about-contact-row">
+            <span class="about-contact-key" data-i18n="微信">微信</span>
+            <code id="aboutWechat">legolasqlh</code>
+            <button class="btn sm ghost" id="aboutCopyWechat" data-i18n="复制">复制</button>
+          </div>
+          <div class="about-contact-row">
+            <span class="about-contact-key" data-i18n="邮箱">邮箱</span>
+            <code id="aboutEmail">legolasqlh@gmail.com</code>
+            <button class="btn sm ghost" id="aboutCopyEmail" data-i18n="复制">复制</button>
+          </div>
+        </div>
+
+        <div class="about-form" id="aboutForm">
+          <div class="about-form-head" data-i18n="联系资料（仅保存在本机，不会自动上传）">联系资料（仅保存在本机，不会自动上传）</div>
+          <div id="aboutFreeNote" class="lic-note" data-i18n="仅付费 / VIP 用户可填写并生成咨询信息。">仅付费 / VIP 用户可填写并生成咨询信息。</div>
+          <label data-i18n="姓名">姓名</label>
+          <input id="aboutName" data-i18n-ph="你的姓名" placeholder="你的姓名" spellcheck="false" autocomplete="off">
+          <label data-i18n="联系方式（微信 / 电话）">联系方式（微信 / 电话）</label>
+          <input id="aboutContact" data-i18n-ph="微信号或电话号码" placeholder="微信号或电话号码" spellcheck="false" autocomplete="off">
+          <label data-i18n="邮箱">邮箱</label>
+          <input id="aboutEmailInput" data-i18n-ph="you@example.com" placeholder="you@example.com" spellcheck="false" autocomplete="off">
+          <div class="lic-err" id="aboutErr"></div>
+          <div class="about-actions">
+            <button class="btn sm primary" id="aboutSave" data-i18n="保存资料">保存资料</button>
+            <button class="btn sm ghost" id="aboutCopyMsg" data-i18n="复制咨询信息">复制咨询信息</button>
+            <button class="btn sm ghost" id="aboutMail" data-i18n="发送邮件">发送邮件</button>
+          </div>
+          <div class="lic-note" style="margin-top:10px" data-i18n="生成的信息会包含你的付款验证码，便于作者核对授权与提供帮助。">生成的信息会包含你的付款验证码，便于作者核对授权与提供帮助。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<!-- 连线落到空白处 → 推荐可连接设备 -->
+  <div class="overlay" id="recoModal">
+    <div class="sheet" style="max-width:560px">
+      <div class="sheet-head">
+        <h2 data-i18n="推荐设备">推荐设备</h2>
+        <span class="spacer" style="flex:1"></span>
+        <button class="icon-btn" id="recoClose" data-i18n-title="关闭">×</button>
+      </div>
+      <div class="lic-body">
+        <div class="reco-hint" id="recoHint"></div>
+        <div class="reco-list" id="recoList"></div>
+      </div>
+    </div>
+  </div>
+
+<script defer src="js/i18n.js"></script>
+<script defer src="js/eq-power.js"></script>
+<script defer src="js/power-data.js"></script>
+
+<script defer src="js/library-data.js"></script>
+<script defer src="js/data.js"></script>
+<script defer src="js/store.js"></script>
+<script defer src="js/gearlib.js"></script>
+<script defer src="js/asset.js"></script>
+<script defer src="js/xlsx.js"></script>
+<script defer src="js/gearbook.js"></script>
+<script defer src="js/route.js"></script>
+<script defer src="js/render.js"></script>
+<script defer src="js/export.js"></script>
+<script defer src="js/license-core.js"></script>
+<script defer src="js/license.js"></script>
+<script defer src="js/sync-bundle.js"></script>
+<script defer src="js/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,471 @@
+{
+  "spec_id": "ARCHER-SPEC-2026-11-15-01",
+  "created_at": "2026-11-15",
+  "title": "功耗数据补全 / 画布右下四按钮 / 本地自定义设备库",
+  "target_version": "1.71.0（用户指定；原建议 1.8.0 作废）",
+  "status": "CONFIRMED_AND_EXECUTED",
+  "execution_allowed": true,
+  "confirmed_decisions": {
+    "Q1": "用户自定义答案：没有明确官方依据的一律标「未知」，且功耗栏保持可编辑；查证到的才填数值。Q2=计入并标注。",
+    "Q2": "A 计入并标注（手填/估算值参与求和，界面与 CSV 明确标注来源）",
+    "Q3": "默认 A，兼容性调整：顶栏 #newPlan 文案「新建」与新建计划行为保持不变，另加「＋ 设备 ▾」下拉承载新增设备与本地库操作；左栏「+ 新建」默认打开自建器材面板。理由：不破坏 w42 对 #newPlan 的既有断言。",
+    "Q4": "改为 1.71.0 / V1.71；库为 JSON 文件，默认 userData，可自选目录，浏览器回退 localStorage。",
+    "Q5": "默认 A，实现调整：底图 pointer-events:none 无法被选中，故无对象选中时删除最近添加的一张底图。",
+    "Q6": "默认 A：CSV 带出价格/官网/接口统计，画布不加功耗角标。",
+    "Q7": "默认 A：多张底图 + 资产外置 + 导入去重保留较新。",
+    "Q8": "默认 A：选区 HUD + 检查器同步，未知单列且不计入求和。"
+  },
+  "execution_record": {
+    "verified_power_rows": 19,
+    "unknown_editable_rows": 10382,
+    "audit_report": "docs/power-audit.md",
+    "new_probe": "rea-evidence/w44-v171.cjs (40/40 PASS)",
+    "regressions": ["w31", "w35", "w38", "w40", "w42", "w43"],
+    "notes": "ATEM 系列首轮宽松匹配误配 34 条变体，已改为精确型号匹配；详见 power-audit.md。"
+  },
+  "purpose": "把用户的自然语言需求转成 AI 可直接执行的结构化规格。已于 2026-11-15 经用户确认后执行完毕。",
+  "how_to_use": "用户确认后，把本文件作为唯一执行输入；每个 requirement 的 acceptance_criteria 即为验收断言；execution_order 为实施顺序；未回答的 open_question 采用 default_if_no_answer。",
+
+  "source_request_verbatim": [
+    "所有在库的设备在网络中查找相关信息，找到其功耗并加入到库中，并在相关导出的信息中可以体现。",
+    "画布上的右下角有四个按钮，第一个为框选，所有框选的设备会自动生成其总功耗。",
+    "第二个为添加图，可在本地电脑中选择图纸，支持jpg，png，cad等。在画布上自动叠底。",
+    "第三个选项，删除。",
+    "第四个是添加器材，可以直接新建一个空白设备框，自定义接口。",
+    "在工具栏这一侧的新建可以新增设备，可以存储在本地的库中，可以自定义存储位置。也可以打开自己的本地库，也可以使用导入本地库。",
+    "库的模式需要包含品牌，类型，设备名称，输入接口型号种类数量，输入接口型号的接口数量，输出接口型号种类数量，输出接口型号的接口数量，功耗，租赁价，采购价，官网主页。",
+    "在这些需求给到ai执行前，先转化为ai可以读取的方式给到我确认。"
+  ],
+
+  "codebase_facts": [
+    { "id": "F1", "fact": "器材库共 10401 条，来自 js/library-data.js（另有根目录副本，实际加载与打包只用 js/ 那份，改数据必须两份同步）。条目格式 [name, maker, inSpec, outSpec, hits]，25 个分类。", "evidence": "js/library-data.js:6, js/data.js:166-188" },
+    { "id": "F2", "fact": "库条目 weight / ru / watts 恒为 0（社区数据原本没有功耗）。", "evidence": "js/data.js:179" },
+    { "id": "F3", "fact": "库名称多为非标准社区俗称（如 '100\\' HD-SDI flexable'、镜头、三脚架、线材），大量条目不是有源设备，逐条联网查功耗不可行且不可靠。", "evidence": "js/library-data.js 抽样" },
+    { "id": "F4", "fact": "计划、预设、我的器材全部存 localStorage（键 rigdeck.plan.v2.* / rigdeck.gear.v2），容量约 5MB。", "evidence": "js/store.js:9-13, 210-218, 451-478" },
+    { "id": "F5", "fact": "已存在 userGear / addUserGear / updateUserGear / deleteUserGear 和左栏「我的器材」分组，但没有库文件导入/导出/自定义目录。", "evidence": "js/store.js:451-478, js/ui.js:964-1010" },
+    { "id": "F6", "fact": "preload.js 只暴露 archerConfig；main.js 没有 dialog / fs IPC，渲染进程无法选本地目录或读本地文件。", "evidence": "preload.js, main.js" },
+    { "id": "F7", "fact": "右下角 #stageActions 现有 4 个按钮：区域 ▢、文字 T、选项 ▾、+ 添加器材；左栏 toolset 已有 选择/连线/区域/文字/平移 五个工具。", "evidence": "index.html:102-114, css/app.css:638-662, js/ui.js:1882-1904" },
+    { "id": "F8", "fact": "「+ 添加器材」当前打开的是器材库选择弹窗（gearModal），不是空白设备框。", "evidence": "js/ui.js:1898, 1141-1259" },
+    { "id": "F9", "fact": "顶栏「新建」当前是新建计划（R.newPlan），不是新增设备。", "evidence": "index.html:38, js/ui.js:1801" },
+    { "id": "F10", "fact": "功耗字段已贯通部分链路：设备实例 it.watts、检查器手填、bomRows/packRows 汇总、设备清单 CSV 与集成清单 CSV 已有 watts 列、清单预览已有「总功耗」卡片；因库数据为 0 而显示 —。", "evidence": "js/store.js:509-583, js/render.js:548, 750-814, js/export.js:244-276" },
+    { "id": "F11", "fact": "导出 SVG 必须合法 XML（历史上 FONT 含双引号导致全量导出失败）；底图必须内嵌 data: URL，不能用 file:// 外链。", "evidence": "js/store.js:18-22, js/export.js exportSvgString" },
+    { "id": "F12", "fact": "现有回归探针：w31-wires / w35-layout / w38-drag-integrity / w40-d21-xlr / w42-v16 / w43-v17，headless Chrome + CDP，无 Electron IPC。", "evidence": "rea-evidence/" }
+  ],
+
+  "global_constraints": [
+    "G1 用户确认前零代码改动；确认后按本规格实施，不擅自扩大范围。",
+    "G2 禁止虚构功耗数值：无法查证的条目必须为 null / unknown 并显式标注，估算值必须标注 estimated 且可与实测值区分。",
+    "G3 所有新 API 在浏览器（无 Electron IPC）下必须有 fallback，保证 CDP 探针可测。",
+    "G4 不得破坏 w31/w35/w38/w40/w42/w43 六套回归，0 控制台报错。",
+    "G5 中英文案同步写入 js/i18n.js；下拉箭头 ▾ 必须写进 i18n key，否则中文模式丢箭头。",
+    "G6 修改库数据文件必须同时改根目录与 js/ 两份（内容一致，仅换行符差异）。",
+    "G7 导出 SVG 序列化后必须通过 DOMParser XML 预检；底图内嵌为 data: URL。",
+    "G8 版本号若变更，需同步 package.json(version/artifactName) / VERSION / index.html / main.js / README.md / CHANGELOG.md，并清理 dist 旧产物。",
+    "G9 Pro 水印（ArcherQin）、CSV 合并同类项、Ctrl+C/V、端口方向完整性等既有行为保持不变。"
+  ],
+
+  "requirements": [
+    {
+      "id": "R1",
+      "title": "库设备功耗补全（联网查证）",
+      "user_quote": "所有在库的设备在网络中查找相关信息，找到其功耗并加入到库中",
+      "current_state": "10401 条库条目 watts 恒 0；因为库名多为非标准俗称且含大量无源器件，逐条联网查证在准确性和耗时上都不现实。",
+      "proposal": [
+        "新增 js/power-data.js：以 {gid|name+maker} 为键的功耗覆盖表，字段 watts / source_kind / source_url / note，独立文件不污染生成式库数据。",
+        "按 Q1 选定的策略，对可识别的厂商型号用联网检索核对官方规格（datasheet / 官方参数页），逐条记录来源 URL；禁止凭记忆填数。",
+        "对无法精确匹配的有源设备按类别提供可标注的参考估算值（category_estimate）；线材 / 镜头 / 三脚架 / 支架等无源器件记 0 或 null；其余记 unknown。",
+        "data.js 生成 LIBRARY 时合并覆盖表：watts、powerSource 落到每条 gear；allGear / findGear 返回值同步带出。",
+        "检查器 Watts 字段旁显示来源标签；清单预览中未知功耗显示「未知」而不是 0。"
+      ],
+      "affected_files": ["js/power-data.js（新增）", "js/data.js", "js/render.js", "js/i18n.js", "docs/power-audit.md（新增，来源与覆盖率清单）"],
+      "data_changes": "gear.watts: number|null; gear.powerSource: {kind:'datasheet'|'category_estimate'|'unknown', url:string, note:string}",
+      "acceptance_criteria": [
+        "AC1.1 至少 Q1 约定的覆盖率内有 watts>0 且 powerSource.kind='datasheet' 的条目，每条带可访问来源 URL。",
+        "AC1.2 任意抽样 20 条：标注 datasheet 的数值能在来源页面核对；标注 unknown 的不得出现正数 watts。",
+        "AC1.3 把带 watts 的库设备拖入画布后，该 item.watts 自动等于库值，检查器显示来源标签。",
+        "AC1.4 未查到功耗的设备导出与预览显示「未知 / —」，不得计入总功耗求和。"
+      ],
+      "risks": ["10401 条逐条检索不可行", "厂商页面改版或型号同名导致误配", "把估算值当实测值用于配电计算有安全风险"],
+      "open_questions": ["Q1", "Q6"],
+      "depends_on": []
+    },
+    {
+      "id": "R2",
+      "title": "功耗在导出与清单中体现",
+      "user_quote": "并在相关导出的信息中可以体现",
+      "current_state": "设备清单 CSV / 集成清单 CSV 已有 watts 列，清单预览有总功耗卡片，但因库数据全 0 而显示 —。",
+      "proposal": [
+        "设备清单 CSV 列名细化为 watts_per_unit / watts_total / power_source；集成清单 CSV 同步。",
+        "清单预览设备表格增加「单台功耗 / 来源」列，表尾总功耗改为「已知合计 + 未知 N 台」两段显示。",
+        "Pro 自定义栏位（V1.6）保持兼容；若用户填了租赁价/采购价列，CSV 一并带出（Q6）。",
+        "PNG/PDF 图像导出可选在设备框角标显示 W 值（默认关闭，Q6 决定是否开启）。"
+      ],
+      "affected_files": ["js/export.js", "js/render.js", "js/store.js（bomRows 增字段）", "js/i18n.js"],
+      "acceptance_criteria": [
+        "AC2.1 含 2 台 100W + 1 台未知功耗设备的计划，导出 CSV 中 watts_total 为 200 且未知设备行 power_source=unknown。",
+        "AC2.2 清单预览总功耗与 CSV 数值一致，且明确提示存在未知功耗设备。",
+        "AC2.3 既有 CSV 列（category/gear/maker/qty/weight/ru/labels/自定义栏位）不丢失、不换序（除追加列）。"
+      ],
+      "open_questions": ["Q6"],
+      "depends_on": ["R1"]
+    },
+    {
+      "id": "R3",
+      "title": "画布右下角四按钮重排",
+      "user_quote": "画布上的右下角有四个按钮，第一个为框选，第二个为添加图，第三个选项删除，第四个是添加器材",
+      "current_state": "现有 4 个：区域 / 文字 / 选项 ▾ / + 添加器材。左栏工具条已含区域与文字工具；「选项 ▾」内有网格吸附、端口吸附、显示线缆、切换布局方向。",
+      "proposal": [
+        "#stageActions 严格保留 4 个按钮：① 框选 ② 添加图 ③ 删除 ④ 添加器材。",
+        "原「选项 ▾」按 Q3 决定迁移位置（推荐迁到顶栏工具按钮组，保留全部 4 项功能，不丢功能）。",
+        "原「区域 / 文字」继续由左栏 toolset 与快捷键 Z / T 提供，功能不删除。",
+        "按钮图标 + 中英文 tooltip，写入 i18n.js；CSS 沿用 #stageActions 定位。"
+      ],
+      "affected_files": ["index.html", "css/app.css", "js/ui.js", "js/i18n.js"],
+      "acceptance_criteria": [
+        "AC3.1 #stageActions 内 button[data-act] 恰好 4 个，顺序为 marquee / add-image / delete / add-gear。",
+        "AC3.2 中英文切换后四个按钮文案正确，原 4 个选项功能仍可从界面触达。",
+        "AC3.3 快捷键 Z / T / Delete / Ctrl+... 行为不回退。"
+      ],
+      "open_questions": ["Q3", "Q5"],
+      "depends_on": []
+    },
+    {
+      "id": "R4",
+      "title": "框选多选 + 自动生成总功耗",
+      "user_quote": "第一个为框选，所有框选的设备会自动生成其总功耗",
+      "current_state": "画布支持点选与多选（selection 已存在），但无矩形框选工具，无选区功耗汇总。",
+      "proposal": [
+        "新增 marquee 工具：按下 ① 按钮后在画布空白处拖拽绘制矩形，与矩形相交的设备节点加入选区（按住 Shift 追加）。",
+        "选区 HUD：在选区右上角显示「已选 N 台 · 总功耗 XXX W」，并单列「未知功耗 M 台」；unknown 项不计入求和。",
+        "选区变化实时刷新；检查器多选态同步显示汇总；ESC 或切回选择工具清除框选。",
+        "总功耗 = Σ(item.watts)，实例逐个计（同型号 3 台按 3 倍计），不乘 qty 再乘一次。"
+      ],
+      "affected_files": ["js/ui.js", "js/store.js（selectionPower 汇总函数）", "js/render.js", "index.html", "css/app.css", "js/i18n.js"],
+      "acceptance_criteria": [
+        "AC4.1 框选覆盖 3 台设备后选区恰好 3 个 id，HUD 显示 N=3。",
+        "AC4.2 3 台分别为 100W / 50W / unknown 时，总功耗显示 150 W 且提示 1 台未知。",
+        "AC4.3 框选不选到底图、区域、文字标签、线缆端点；不影响已有连线端点方向（w38 回归）。",
+        "AC4.4 框选过程中不触发设备拖动或连线创建。"
+      ],
+      "open_questions": ["Q8"],
+      "depends_on": ["R1", "R3"]
+    },
+    {
+      "id": "R5",
+      "title": "添加图纸并自动叠底",
+      "user_quote": "第二个为添加图，可在本地电脑中选择图纸，支持jpg，png，cad等。在画布上自动叠底。",
+      "current_state": "画布只有 grid + cables + items + zones + labels，无底图概念；无本地文件选择能力。",
+      "proposal": [
+        "按 Q2 确定格式范围：jpg / jpeg / png / webp / bmp 原生；DXF（若选 A）解析 LINE / LWPOLYLINE / CIRCLE / ARC / TEXT 基础实体转 SVG；DWG 不直接解析。",
+        "新增主进程 IPC（archerFS.pickImage / readAsset / writeAsset），preload 桥接；浏览器回退用 <input type=file> + FileReader。",
+        "底图作为 SVG <image>（或 <g> for DXF）插入 world 最底层，位于网格之下/之上可配置，默认 opacity 0.45、locked=true、不参与点选与框选。",
+        "支持位置拖动 / 缩放 / 透明度 / 层级 / 删除；多张底图按 Q7。",
+        "资产存磁盘：Electron 下写入用户数据目录 assets/，plan 只存 assetId + 元信息；导出 PNG/PDF 时把资产临时转为 data: URL 内嵌（避免 file:// 外链与 5MB localStorage 限制）。",
+        "plan JSON 导入导出时可选择是否携带底图资产（Q7）。"
+      ],
+      "affected_files": ["main.js", "preload.js", "js/asset.js（新增）", "js/store.js", "js/render.js", "js/ui.js", "js/export.js", "index.html", "css/app.css", "js/i18n.js"],
+      "data_changes": "plan.underlays: [{id, name, kind:'image'|'dxf', assetId, x, y, width, height, opacity, locked, zIndex, sourcePath}]",
+      "acceptance_criteria": [
+        "AC5.1 选择一张本地 PNG 后，画布 world 最底层出现一张 <image>，且不可被点选/框选。",
+        "AC5.2 底图随画布平移缩放对齐，改变 opacity 生效，删除后不残留节点。",
+        "AC5.3 含底图的画布导出 PNG/PDF 成功且图中可见底图；SVG 通过 XML 预检。",
+        "AC5.4 大于 5MB 的图片仍能添加并保存计划（不触发 localStorage quota 崩溃）。",
+        "AC5.5 若选择 DXF 支持，基础线段能被渲染为矢量且不破坏导出。"
+      ],
+      "risks": ["localStorage 5MB 限制", "file:// 外链在导出 Image 中被浏览器拒绝", "DWG 为闭源二进制，JS 无法直接解析", "大图内存占用"],
+      "open_questions": ["Q2", "Q7"],
+      "depends_on": ["R3"]
+    },
+    {
+      "id": "R6",
+      "title": "删除按钮",
+      "user_quote": "第三个选项，删除",
+      "current_state": "已有右键菜单「删除」与 Delete 键删除选中（R.removeSelection），但无右下角删除按钮。",
+      "proposal": [
+        "按钮默认行为：删除当前选中的设备 / 区域 / 文字 / 线缆（复用 R.removeSelection，可撤销）。",
+        "若无任何选中且存在底图，按 Q5 决定是否删除当前底图；推荐：删除当前选中底图，无选中底图时提示先框选/选中。",
+        "删除后 toast 提示，Ctrl+Z 可撤销设备删除。"
+      ],
+      "affected_files": ["js/ui.js", "js/i18n.js"],
+      "acceptance_criteria": [
+        "AC6.1 框选 2 台设备后点删除，2 台被移除且相关连线一并清理；Ctrl+Z 可恢复。",
+        "AC6.2 无选中时点击不误删任何对象，给出明确提示。",
+        "AC6.3 Delete 键与右键菜单行为保持一致。"
+      ],
+      "open_questions": ["Q5"],
+      "depends_on": ["R3"]
+    },
+    {
+      "id": "R7",
+      "title": "添加器材：空白设备框 + 自定义接口",
+      "user_quote": "第四个是添加器材，可以直接新建一个空白设备框，自定义接口",
+      "current_state": "「+ 添加器材」打开库选择弹窗 gearModal，没有空白设备创建入口。",
+      "proposal": [
+        "点击 ④ 后弹出菜单/弹窗，含两个动作：「从库中挑选」（保留原 gearModal）与「新建空白设备」（默认落在画布视口中心）。",
+        "空白设备：name='新建设备'、maker=''、watts=null、ports=[]，按当前布局方向渲染为可连线的标准设备框。",
+        "检查器内可直接编辑品牌/类型/名称/功耗/价格/官网，并可逐条增删端口（方向 in/out、接口型号下拉、名称、数量批量新增）。",
+        "支持「保存到我的库」（R8 的库文件），保存后出现在左栏「我的器材」。"
+      ],
+      "affected_files": ["js/ui.js", "js/store.js", "js/render.js", "index.html", "js/i18n.js"],
+      "acceptance_criteria": [
+        "AC7.1 点击 ④ → 新建空白设备，画布出现一个无端口设备框且可选中、可拖动、可改名。",
+        "AC7.2 为其批量添加 SDI in ×4、HDMI out ×2 后，端口数量为 6，且可与兼容端口正常连线（方向 out→in 不互换）。",
+        "AC7.3 从库中挑选的旧路径仍然可用。"
+      ],
+      "open_questions": ["Q3"],
+      "depends_on": ["R3", "R8"]
+    },
+    {
+      "id": "R8",
+      "title": "新建设备 + 本地库（自定义位置 / 打开 / 导入）",
+      "user_quote": "在工具栏这一侧的新建可以新增设备，可以存储在本地的库中，可以自定义存储位置。也可以打开自己的本地库，也可以使用导入本地库。",
+      "current_state": "顶栏「新建」= 新建计划；我的器材只存 localStorage，无文件化库、无目录选择、无导入。",
+      "proposal": [
+        "按 Q3 决定入口：推荐顶栏「新建」改为下拉（新建计划 / 新建设备），并在左栏 Item 区加「＋ 新建设备」快捷入口。",
+        "新增设备编辑器（可与 R7 共用面板），字段按 R9 的 schema。",
+        "本地库文件化：JSON（schemaVersion=2），默认路径 app.getPath('userData')/gear-library.json；用户可通过目录选择对话框自定义存储位置，路径写入配置并持久化。",
+        "操作集合：新建设备 / 保存到本地库 / 打开本地库（切换当前库文件）/ 导入本地库（合并或替换，去重键 = maker+name+category，冲突策略 Q7）/ 导出本地库（备份）。",
+        "主进程提供 archerFS.chooseFolder / readLibrary / writeLibrary / pickLibrary；浏览器回退：localStorage + <input type=file> / Blob 下载。",
+        "库文件与内置 10401 条社区库并列显示，来源标签区分「社区库 / 我的库」。"
+      ],
+      "affected_files": ["main.js", "preload.js", "js/gearlib.js（新增）", "js/store.js", "js/ui.js", "js/render.js", "index.html", "css/app.css", "js/i18n.js"],
+      "acceptance_criteria": [
+        "AC8.1 新建一台自定义设备（含端口/功耗/价格/官网）后保存到本地库，重启/刷新后仍可从左栏「我的器材」找到。",
+        "AC8.2 自定义存储位置后，库文件确实写到所选目录，且切换「打开本地库」能读到该目录的另一份库。",
+        "AC8.3 导入另一份本地库 JSON 后条目出现在列表中，重复条目不重复插入（按 Q7 策略），原始内置库不受污染。",
+        "AC8.4 浏览器（无 IPC）回退路径下，上述流程以 localStorage 完成，探针可验证。",
+        "AC8.5 顶栏「新建计划」入口仍然可用。"
+      ],
+      "risks": ["Electron IPC 需新增，浏览器回退必须等价", "库文件被外部篡改需做 schema 校验与容错"],
+      "open_questions": ["Q3", "Q7"],
+      "depends_on": ["R9"]
+    },
+    {
+      "id": "R9",
+      "title": "库数据模式（11 项字段）",
+      "user_quote": "库的模式需要包含品牌，类型，设备名称，输入接口型号种类数量，输入接口型号的接口数量，输出接口型号种类数量，输出接口型号的接口数量，功耗，租赁价，采购价，官网主页",
+      "current_state": "现有条目只有 name / maker / cat / 扁平 ports / hits / 恒 0 的 watts，无价格、官网、端口计数。",
+      "proposal": [
+        "以 ports 明细为唯一事实来源，4 个「种类数 / 接口数量」字段为派生值，避免冗余不一致；编辑器 UI 以「接口型号 + 数量」两列呈现，正好对应用户描述。",
+        "字段：maker 品牌、category 类型、name 设备名称、inTypes/inPortCounts、outTypes/outPortCounts、watts 功耗、rentalPrice 租赁价、purchasePrice 采购价、homepage 官网主页；额外保留 powerSource / currency / unit / schemaVersion / updatedAt。",
+        "价格默认 CNY，租赁价单位默认「元/天」，可在库设置中改；官网为 URL，点击用外部浏览器打开（沿用 main.js shell.openExternal）。",
+        "旧数据兼容：normalize 时缺失字段补默认值，旧计划/旧库文件不报错。"
+      ],
+      "affected_files": ["js/gearlib.js（新增）", "js/store.js", "js/data.js", "js/render.js", "js/ui.js", "index.html", "js/i18n.js"],
+      "acceptance_criteria": [
+        "AC9.1 设备编辑器可见并可编辑全部 11 项字段，保存后读回一致。",
+        "AC9.2 输入 SDI×4 + HDMI×2 时，inTypeCount=2、inPortCounts=[{sdi:4},{hdmi:2}]、inPortTotal=6；输出侧同理。",
+        "AC9.3 库 JSON 文件可被外部工具解析，schemaVersion=2，缺字段的旧文件能安全导入。",
+        "AC9.4 官网链接点击在系统默认浏览器打开，不在应用内跳转。"
+      ],
+      "open_questions": ["Q6"],
+      "depends_on": []
+    },
+    {
+      "id": "R10",
+      "title": "版本号",
+      "user_quote": "（本轮未提及版本号，上一次明确要求 1.7）",
+      "current_state": "当前 1.7.0，dist 内为 V1.7 portable + Setup。",
+      "proposal": "按 Q4 决定；推荐升 1.8.0 并按 G8 全量同步，重新打包并清理 V1.7 产物。",
+      "affected_files": ["package.json", "VERSION", "index.html", "main.js", "README.md", "CHANGELOG.md"],
+      "acceptance_criteria": ["AC10.1 所有版本标签一致，asar 内校验通过，dist 只留新版本产物。"],
+      "open_questions": ["Q4"],
+      "depends_on": ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9"]
+    }
+  ],
+
+  "data_schema": {
+    "gear_record_v2": {
+      "id": "string (uid)",
+      "schemaVersion": 2,
+      "maker": "string — 品牌",
+      "category": "string — 类型（25 个内置分类之一或自定义）",
+      "name": "string — 设备名称",
+      "ports": "[{ id, name, signal, dir:'in'|'out', count? }] — 唯一事实来源",
+      "inTypes": "派生：distinct(ports where dir='in' by signal) 的种类数",
+      "inPortCounts": "派生：[{signal, name, count}] — 每种输入接口型号的接口数量",
+      "inPortTotal": "派生：sum(inPortCounts.count)",
+      "outTypes": "派生：同 inTypes，dir='out'",
+      "outPortCounts": "派生：[{signal, name, count}] — 每种输出接口型号的接口数量",
+      "outPortTotal": "派生：sum(outPortCounts.count)",
+      "watts": "number|null — 单台功耗(W)，未知为 null",
+      "powerSource": "{ kind:'datasheet'|'category_estimate'|'user'|'unknown', url:string, note:string }",
+      "rentalPrice": "{ amount:number|null, currency:'CNY', unit:'day' }",
+      "purchasePrice": "{ amount:number|null, currency:'CNY' }",
+      "homepage": "string (URL|'')",
+      "origin": "'community'|'mine'|'imported'",
+      "updatedAt": "number"
+    },
+    "library_file_v2": {
+      "schemaVersion": 2,
+      "name": "string",
+      "exportedAt": "number",
+      "path": "string (仅运行时，不写入文件)",
+      "items": "[gear_record_v2]"
+    },
+    "plan_underlay_v2": {
+      "id": "string",
+      "name": "string",
+      "kind": "'image'|'dxf'",
+      "assetId": "string — 指向磁盘资产，plan 不内嵌大图",
+      "sourcePath": "string — 原始文件路径（仅展示）",
+      "x": "number", "y": "number", "width": "number", "height": "number",
+      "opacity": "number (0..1，默认 0.45)",
+      "locked": "boolean (默认 true，不参与点选/框选)",
+      "zIndex": "number"
+    }
+  },
+
+  "ui_layout": {
+    "stage_actions_proposed": [
+      { "index": 1, "data_act": "marquee", "label_zh": "框选", "label_en": "Marquee", "tooltip": "拖拽框选设备并显示总功耗", "behavior": "切换框选工具，拖出矩形多选，显示功耗 HUD" },
+      { "index": 2, "data_act": "add-image", "label_zh": "添加图", "label_en": "Add drawing", "tooltip": "选择本地图纸（JPG/PNG/DXF…）自动叠底", "behavior": "打开文件选择并插入底图" },
+      { "index": 3, "data_act": "delete", "label_zh": "删除", "label_en": "Delete", "tooltip": "删除选中对象", "behavior": "删除选区，无选中时按 Q5 处理" },
+      { "index": 4, "data_act": "add-gear", "label_zh": "+ 添加器材", "label_en": "+ Add gear", "tooltip": "从库中挑选 / 新建空白设备", "behavior": "弹出两个动作" }
+    ],
+    "displaced_controls": [
+      { "control": "区域 ▢ / 文字 T", "new_home": "左栏 toolset（已存在）+ 快捷键 Z / T" },
+      { "control": "选项 ▾（网格吸附/端口吸附/显示线缆/切换布局方向）", "new_home": "按 Q3 迁移，推荐顶栏工具按钮组" },
+      { "control": "顶栏「新建」", "new_home": "按 Q3，推荐改为下拉：新建计划 / 新建设备" }
+    ]
+  },
+
+  "export_changes": {
+    "equipment_list_csv": "追加列：watts_per_unit, watts_total, power_source（+ Q6 决定的 rental_price / purchase_price / homepage / in_types / in_ports / out_types / out_ports）",
+    "packlist_csv": "追加列：watts, power_source；原有合并同类项逻辑不变",
+    "bom_preview": "设备表增加单台功耗与来源列；总功耗卡片显示「已知合计 + 未知台数」",
+    "png_pdf": "底图以内嵌 data: URL 参与导出；免费版 ArcherQin 水印逻辑不变",
+    "plan_json": "底图资产可选携带（Q7），库文件单独存磁盘"
+  },
+
+  "open_questions": [
+    {
+      "id": "Q1",
+      "priority": "BLOCKING",
+      "question": "10401 条库条目如何补全功耗？（库里大量是线材/镜头/三脚架等非标准俗称，逐条联网查证不可行）",
+      "options": [
+        { "key": "A", "label": "分层补全（推荐）", "desc": "对高频、可识别厂商型号联网核对官方规格（先 Top 300，记录来源 URL）；其余有源设备按类别给标注 estimated 的参考值；无源器件记 0/null；查不到标 unknown。附覆盖率报告。" },
+        { "key": "B", "label": "按需查询", "desc": "不预填全库，只对画布中实际使用/被添加的设备联网查功耗，查到才写入。" },
+        { "key": "C", "label": "表格导入", "desc": "AI 提供功耗表模板与匹配工具，用户提供 CSV/Excel，不联网猜数值。" },
+        { "key": "D", "label": "全量尽力联网", "desc": "对 10401 条逐条尽力检索；耗时长、误配率高、多数条目无对应公开规格，不推荐。" }
+      ],
+      "recommended": "A",
+      "default_if_no_answer": "A（Top 300 高频型号 + 类别估算 + unknown 标注）"
+    },
+    {
+      "id": "Q2",
+      "priority": "BLOCKING",
+      "question": "「支持 jpg，png，cad 等」中 CAD 的支持深度？",
+      "options": [
+        { "key": "A", "label": "图片 + DXF（推荐）", "desc": "JPG/PNG/WebP/BMP 直接叠底；DXF 解析基础实体转矢量；DWG 提示用户先另存为 DXF。" },
+        { "key": "B", "label": "仅图片", "desc": "只支持 JPG/PNG 等图片，CAD 图纸需用户自行导出为图片再添加。" },
+        { "key": "C", "label": "含 DWG 完整", "desc": "图片 + DXF + DWG 直读，需引入第三方转换器/依赖，增加体积与许可风险。" }
+      ],
+      "recommended": "A",
+      "default_if_no_answer": "A"
+    },
+    {
+      "id": "Q3",
+      "priority": "BLOCKING",
+      "question": "右下角严格改成 4 个按钮后，原「选项 ▾」菜单和顶栏「新建」如何安排？",
+      "options": [
+        { "key": "A", "label": "新建改下拉（推荐）", "desc": "顶栏「新建」改为下拉：新建计划 / 新建设备；原选项菜单 4 项迁到顶栏；左栏 Item 区也加「＋ 新建设备」。" },
+        { "key": "B", "label": "新建计划保持不变", "desc": "顶栏「新建」仍是新建计划；新增设备只在左栏 Item 区「＋ 新建设备」和右下角 ④；选项菜单迁顶栏。" },
+        { "key": "C", "label": "新建直接改设备", "desc": "顶栏「新建」直接变成新增设备，新建计划移到预设菜单里（改变既有习惯，不推荐）。" }
+      ],
+      "recommended": "A",
+      "default_if_no_answer": "A"
+    },
+    {
+      "id": "Q4",
+      "priority": "NORMAL",
+      "question": "本轮是否升版本号？本地库默认存哪里？",
+      "options": [
+        { "key": "A", "label": "升 1.8 + 自定义目录（推荐）", "desc": "升 1.8.0；库为 JSON 文件，默认 userData/gear-library.json，可用目录对话框改位置；浏览器回退 localStorage。" },
+        { "key": "B", "label": "升 1.8 + 仅 localStorage", "desc": "升 1.8.0，但库仍只存浏览器本地存储，不做磁盘文件/自定义目录（与需求冲突，不推荐）。" },
+        { "key": "C", "label": "不升版", "desc": "保持 1.7.0，功能改动不体现在版本号上。" }
+      ],
+      "recommended": "A",
+      "default_if_no_answer": "A"
+    },
+    {
+      "id": "Q5",
+      "priority": "NORMAL",
+      "question": "第三个「删除」按钮在无选中对象时该做什么？",
+      "options": [
+        { "key": "A", "label": "删选中/选中底图（推荐）", "desc": "有选中删选中对象；无选中但选中了底图则删该底图；都没有则提示先选择。" },
+        { "key": "B", "label": "删当前底图", "desc": "无选中时直接删除最近添加的一张底图（有底图时）。" },
+        { "key": "C", "label": "只删选中", "desc": "无选中时什么都不做，仅提示。" }
+      ],
+      "recommended": "A",
+      "default_if_no_answer": "A"
+    },
+    {
+      "id": "Q6",
+      "priority": "NORMAL",
+      "question": "除功耗外，租赁价/采购价/官网/接口统计是否也要进入导出 CSV？图框上是否显示功耗角标？",
+      "options": [
+        { "key": "A", "label": "CSV 全带 + 不显示角标（推荐）", "desc": "设备清单 CSV 追加租赁价/采购价/官网/输入输出种类与数量列；画布设备框不增加角标保持清爽。" },
+        { "key": "B", "label": "CSV 全带 + 显示角标", "desc": "同上，并在设备框角标显示 W 值（可在选项里开关）。" },
+        { "key": "C", "label": "CSV 仅功耗", "desc": "导出只新增功耗相关列，价格与官网仅保存在库中。" }
+      ],
+      "recommended": "A",
+      "default_if_no_answer": "A"
+    },
+    {
+      "id": "Q7",
+      "priority": "NORMAL",
+      "question": "底图与本地库的存储/合并细节？",
+      "options": [
+        { "key": "A", "label": "多图 + 资产外置 + 导入合并（推荐）", "desc": "允许多张底图；图片资产存磁盘、plan 只存引用；plan JSON 导出可选附带资产；导入本地库按 maker+name+category 去重并保留较新记录。" },
+        { "key": "B", "label": "单图 + 导入替换", "desc": "画布只允许一张底图；导入本地库直接替换当前我的库。" },
+        { "key": "C", "label": "多图 + 导入替换", "desc": "多张底图，但导入库时覆盖。" }
+      ],
+      "recommended": "A",
+      "default_if_no_answer": "A"
+    },
+    {
+      "id": "Q8",
+      "priority": "NORMAL",
+      "question": "框选总功耗显示在哪、未知功耗怎么处理？",
+      "options": [
+        { "key": "A", "label": "选区 HUD + 未知单列（推荐）", "desc": "选区右上角浮层显示「N 台 · 总功耗 X W · 未知 M 台」，检查器同步；未知不计入求和。" },
+        { "key": "B", "label": "仅检查器", "desc": "只在右侧检查器多选态显示汇总，画布不加浮层。" },
+        { "key": "C", "label": "未知按 0 计", "desc": "未知功耗按 0 计入总和（会低估配电需求，不推荐）。" }
+      ],
+      "recommended": "A",
+      "default_if_no_answer": "A"
+    }
+  ],
+
+  "execution_order": [
+    "S0 等待用户确认本规格与 open_questions（本轮到此为止，不改功能代码）。",
+    "S1 数据层：power-data.js + data.js 合并 + 库 schema v2 + normalize 兼容（R1/R9）。",
+    "S2 本地库与 IPC：main.js / preload.js / gearlib.js，含浏览器回退（R8）。",
+    "S3 设备管理 UI：新建设备编辑器、空白设备框、自定义端口（R7/R9）。",
+    "S4 画布按钮：stageActions 重排、框选 + 功耗 HUD、删除（R3/R4/R6）。",
+    "S5 底图：资产读写、SVG 叠底、平移缩放、删除（R5）。",
+    "S6 导出与清单：CSV 新列、预览汇总、PNG/PDF 底图内嵌（R2）。",
+    "S7 版本、文案、CHANGELOG、探针 w44 与全套回归（R10）。",
+    "S8 electron-builder 打包 + asar 校验 + 清理旧产物 + 交付。"
+  ],
+
+  "verification_plan": {
+    "new_probe": "rea-evidence/w44-v18.cjs",
+    "assertions": [
+      "功耗覆盖表抽样可溯源、unknown 不出现正数 watts",
+      "库字段 11 项读写往返一致、端口种类/数量派生正确",
+      "本地库新建/保存/自定义目录/打开/导入/去重（Electron 路径与浏览器回退各一遍）",
+      "stageActions 恰好 4 个按钮且顺序正确、中英文案正确",
+      "框选 3 台含 1 台 unknown → 总功耗 = 已知之和且提示 1 台未知",
+      "删除按钮 + Ctrl+Z 撤销、无选中不误删",
+      "PNG 底图叠底成功、平移缩放对齐、locked 不可选中、>5MB 图片不爆 localStorage",
+      "DXF（若 Q2=A）基础实体渲染 + 导出",
+      "含底图与功耗的 PNG/PDF 导出成功且 SVG 合法 XML",
+      "设备清单 CSV / 集成清单 CSV 新列与预览数值一致",
+      "版本号一致、asar 内含全部改动"
+    ],
+    "regression_suite": ["w31-wires", "w35-layout", "w38-drag-integrity", "w40-d21-xlr", "w42-v16", "w43-v17"],
+    "exit_criteria": "新探针全绿 + 6 套回归全绿 + 0 控制台报错 + asar 校验通过"
+  }
+}
